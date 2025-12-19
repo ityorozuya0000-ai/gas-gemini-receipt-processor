@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>レシート読み取りアプリ</title>
+  <style>
+    /* --- General Styles --- */
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      margin: 0;
+      background-color: #f4f5f7;
+      padding-top: 60px;
+      /* Space for the fixed header */
+      box-sizing: border-box;
+    }
+
+    button {
+      background-color: #0052cc;
+      color: white;
+      border: none;
+      padding: 0.75rem 1rem;
+      border-radius: 4px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-weight: 500;
+    }
+
+    button:hover {
+      background-color: #0065ff;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    button:active {
+      transform: translateY(0);
+    }
+
+    button:disabled {
+      background-color: #a5adba;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    h1,
+    h2 {
+      color: #172b4d;
+      margin-top: 0;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+    }
+
+    h2 {
+      font-size: 1.1rem;
+      margin-bottom: 0.5rem;
+    }
+
+    /* --- Header & Navigation --- */
+    header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      /* Explicit width */
+      height: 60px;
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      /* Safari support */
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 1.5rem;
+      z-index: 1000;
+      border-bottom: 1px solid #dfe1e6;
+      box-sizing: border-box;
+    }
+
+    .header-logo {
+      font-weight: bold;
+      font-size: 1.25rem;
+      color: #0052cc;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    #open-settings-btn {
+      background: none;
+      color: #42526e;
+      border: 1px solid #dfe1e6;
+      padding: 0.5rem 1rem;
+      font-size: 0.9rem;
+      display: none;
+      /* Initially hidden until main app loads */
+    }
+
+    #open-settings-btn:hover {
+      background: #f4f5f7;
+      color: #172b4d;
+    }
+
+    /* --- Settings Overlay --- */
+    #settings-overlay {
+      position: fixed;
+      top: 0;
+      right: -400px;
+      width: 350px;
+      height: 100%;
+      background: white;
+      box-shadow: -4px 0 15px rgba(0, 0, 0, 0.1);
+      z-index: 1001;
+      transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      padding: 2rem;
+      box-sizing: border-box;
+    }
+
+    #settings-overlay.open {
+      right: 0;
+    }
+
+    #settings-overlay .close-btn {
+      position: absolute;
+      top: 1rem;
+      right: 1rem;
+      background: none;
+      color: #5e6c84;
+      font-size: 1.5rem;
+      padding: 0.5rem;
+      line-height: 1;
+    }
+
+    .settings-backdrop {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.3);
+      z-index: 1000;
+      display: none;
+      backdrop-filter: blur(2px);
+    }
+
+    /* --- Screen Containers --- */
+    .screen {
+      width: 100%;
+      max-width: 1400px;
+      margin: 1rem auto;
+      padding: 0 1rem;
+    }
+
+    /* --- Setup Screen (Deprecated) --- */
+    #setup-screen {
+      display: none !important;
+    }
+
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .input-group label {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #42526e;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .input-row input {
+      flex-grow: 1;
+      border: 1px solid #dfe1e6;
+      padding: 0.75rem;
+      border-radius: 4px;
+      font-size: 1rem;
+    }
+
+    /* --- Main App Screen (Mobile First: Default to Stacked) --- */
+    #main-app {
+      display: none;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .sheet-container {
+      width: 100%;
+      background: white;
+      padding: 1.25rem;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+      order: 2;
+      /* History always bottom in mobile stack */
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
+    }
+
+    .sheet-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+
+    .sheet-content {
+      overflow: auto;
+      flex-grow: 1;
+      border: 1px solid #ebecf0;
+      border-radius: 4px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th,
+    td {
+      border: 1px solid #ebecf0;
+      padding: 0.75rem;
+      text-align: left;
+      font-size: 0.85rem;
+    }
+
+    thead {
+      background-color: #f4f5f7;
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+    }
+
+    .controls-container {
+      width: 100%;
+      background: white;
+      padding: 1.25rem;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+      order: 1;
+      /* New Entry always top in mobile stack */
+      box-sizing: border-box;
+    }
+
+    .form-container {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .type-selector {
+      display: flex;
+      background: #f4f5f7;
+      padding: 0.25rem;
+      border-radius: 6px;
+      gap: 0.25rem;
+    }
+
+    .type-selector label {
+      flex: 1;
+      text-align: center;
+      padding: 0.5rem;
+      cursor: pointer;
+      border-radius: 4px;
+      font-size: 0.9rem;
+      transition: all 0.2s;
+    }
+
+    .type-selector input {
+      display: none;
+    }
+
+    .type-selector label:has(input:checked) {
+      background: white;
+      color: #0052cc;
+      font-weight: 600;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+    }
+
+    input[type="file"] {
+      border: 2px dashed #dfe1e6;
+      padding: 2rem 1rem;
+      border-radius: 6px;
+      cursor: pointer;
+      text-align: center;
+      width: 100%;
+      box-sizing: border-box;
+      background: #fafbfc;
+      font-size: 0.9rem;
+    }
+
+    input[type="file"]:hover {
+      border-color: #0052cc;
+      background: #f0f7ff;
+    }
+
+    /* --- Desktop Layout (Wide Screens) --- */
+    @media (min-width: 901px) {
+      #main-app {
+        flex-direction: row;
+        align-items: flex-start;
+      }
+
+      .sheet-container {
+        flex: 3;
+        width: auto;
+        height: calc(100vh - 8rem);
+        order: 1;
+      }
+
+      .controls-container {
+        flex: 1;
+        width: auto;
+        order: 2;
+      }
+    }
+
+    /* --- Mobile Tweak for Header --- */
+    @media (max-width: 600px) {
+      body {
+        padding-top: 50px;
+      }
+
+      header {
+        height: 50px;
+        padding: 0 1rem;
+      }
+
+      .header-logo {
+        font-size: 1.1rem;
+      }
+
+      .header-logo span {
+        display: none;
+      }
+
+      #settings-overlay {
+        width: 100%;
+        right: -100%;
+      }
+    }
+
+    /* --- Mobile Responsiveness (General) --- */
+    @media (max-width: 900px) {
+      #open-settings-btn {
+        padding: 0.4rem 0.6rem;
+        font-size: 0.8rem;
+      }
+
+      #settings-overlay {
+        padding: 1.5rem;
+      }
+
+      .screen {
+        margin: 0.5rem auto;
+      }
+
+      .sheet-container {
+        min-height: 400px;
+      }
+
+      .sheet-header h2 {
+        font-size: 1rem;
+      }
+
+      .status-badge {
+        font-size: 0.65rem;
+        padding: 1px 6px;
+      }
+    }
+
+    #upload-btn {
+      width: 100%;
+      padding: 1rem;
+      font-weight: bold;
+    }
+
+    /* --- Results/Feedback --- */
+    .results-container {
+      margin-top: 1.5rem;
+      text-align: left;
+      max-height: 250px;
+      overflow-y: auto;
+      padding: 0.5rem;
+    }
+
+    .result-item {
+      padding: 0.75rem;
+      font-size: 0.9rem;
+      border-radius: 4px;
+      margin-bottom: 0.5rem;
+      background: #f4f5f7;
+      border-left: 4px solid #dfe1e6;
+    }
+
+    .result-item.success {
+      background: #e3fcef;
+      border-left-color: #36b37e;
+      color: #006644;
+    }
+
+    .result-item.error {
+      background: #ffebe6;
+      border-left-color: #ff5630;
+      color: #bf2600;
+    }
+
+    .result-item.info {
+      background: #deebff;
+      border-left-color: #0052cc;
+      color: #0747a6;
+    }
+
+    .receipt-detail {
+      margin-top: 8px;
+      padding: 8px;
+      background: rgba(255, 255, 255, 0.6);
+      border-radius: 4px;
+      font-size: 0.8rem;
+    }
+
+    /* --- Status Badge --- */
+    .status-badge {
+      font-size: 0.7rem;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-weight: 600;
+      background: #ebecf0;
+      color: #5e6c84;
+      border: 1px solid #dfe1e6;
+      transition: all 0.2s;
+    }
+
+    .status-badge.gemini-active {
+      background: #e3fcef;
+      color: #006644;
+      border-color: #abf5d1;
+    }
+
+    #processing-preview {
+      margin-top: 1rem;
+      border: 1px solid #dfe1e6;
+      border-radius: 6px;
+      padding: 0.5rem;
+      background: #f4f5f7;
+      text-align: center;
+      display: none;
+    }
+
+    #processing-preview img {
+      max-width: 100%;
+      max-height: 150px;
+      border-radius: 4px;
+    }
+
+    /* --- Settings Panel Elements --- */
+    .settings-group {
+      margin-bottom: 2rem;
+    }
+
+    .settings-group h3 {
+      font-size: 1rem;
+      border-bottom: 1px solid #dfe1e6;
+      padding-bottom: 0.5rem;
+      margin-bottom: 1rem;
+      color: #172b4d;
+    }
+
+    .settings-group .input-group input,
+    .settings-group select {
+      width: 100%;
+      padding: 0.5rem;
+      border-radius: 4px;
+      border: 1px solid #dfe1e6;
+      box-sizing: border-box;
+    }
+
+    #change-sheet-btn {
+      display: none !important;
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div class="header-logo">
+      <span>📄</span> レシート・伝票記帳
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <span id="gemini-status" class="status-badge">Gemini: OFF</span>
+      <button id="open-settings-btn">⚙️ 設定</button>
+    </div>
+  </header>
+
+  <div class="settings-backdrop" id="settings-backdrop"></div>
+  <div id="settings-overlay">
+    <button class="close-btn" id="close-settings-btn">×</button>
+    <h1>設定</h1>
+
+    <div class="settings-group">
+      <h3>Gemini API 設定</h3>
+      <div class="input-group">
+        <label for="gemini-api-key">APIキー</label>
+        <input type="password" id="gemini-api-key" placeholder="APIキーを入力">
+      </div>
+    </div>
+
+    <div class="settings-group">
+      <h3>読み取り設定</h3>
+      <div class="input-group">
+        <label>解析方法</label>
+        <div style="display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.9rem;">
+          <label style="font-weight: normal;"><input type="radio" name="ocr-method" value="standard" checked> 標準OCR
+            (Google Drive)</label>
+          <label style="font-weight: normal;"><input type="radio" name="ocr-method" value="gemini"> Gemini API
+            (AI解析)</label>
+        </div>
+      </div>
+    </div>
+
+    <hr>
+  </div>
+
+  <!-- Screen 2: Main Application -->
+  <div id="main-app" class="screen">
+    <div class="sheet-container">
+      <div class="sheet-header">
+        <h2>記帳履歴</h2>
+        <div style="display: flex; gap: 8px;">
+          <button id="recalc-btn" style="background-color: #6c757d; font-size: 0.8rem; padding: 0.5rem;">残高再計算</button>
+          <a id="edit-sheet-btn" target="_blank"
+            style="background-color: #0052cc; color: white; text-decoration: none; padding: 0.5rem 1rem; border-radius: 4px; font-size: 14px; cursor: pointer; display: none;">直接編集</a>
+        </div>
+      </div>
+      <div id="sheet-content" class="sheet-content"></div>
+    </div>
+
+    <div class="controls-container">
+      <h2>新規記帳</h2>
+      <div class="form-container">
+        <div class="input-group">
+          <label>伝票の種類</label>
+          <div class="type-selector">
+            <label><input type="radio" name="transaction-type" value="expense" checked> 支出</label>
+            <label><input type="radio" name="transaction-type" value="income"> 収入</label>
+          </div>
+        </div>
+
+        <div class="input-group">
+          <label>画像・PDFを選択</label>
+          <input type="file" id="file-input" accept="image/*,application/pdf" multiple>
+        </div>
+
+        <button id="upload-btn">読み取り実行</button>
+      </div>
+
+      <div id="processing-preview"></div>
+      <div id="results-container" class="results-container" style="display: none;"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      // --- Global Error Handler ---
+      window.onerror = function (msg, url, line) {
+        console.error('JS Error:', msg, 'Line:', line);
+        alert('エラーが発生しました:\n' + msg + '\n(Line: ' + line + ')');
+        return false;
+      };
+
+      // --- APP Module (Robust traditional syntax for GAS compatibility) ---
+      var APP = {
+        state: {
+          filesToProcess: [],
+          spreadsheetId: '',
+          isLoading: false
+        },
+
+        // DOM Elements
+        elements: {},
+
+        init: function () {
+          console.log('App Initializing...');
+          this.cacheElements();
+          this.bindEvents();
+          this.loadSettings();
+          this.detectSpreadsheet();
+        },
+
+        cacheElements: function () {
+          var ids = [
+            'main-app', 'file-input', 'upload-btn', 'results-container',
+            'sheet-content', 'edit-sheet-btn', 'recalc-btn', 'open-settings-btn',
+            'close-settings-btn', 'settings-overlay', 'settings-backdrop',
+            'gemini-api-key', 'gemini-status', 'processing-preview'
+          ];
+          for (var i = 0; i < ids.length; i++) {
+            var id = ids[i];
+            this.elements[id] = document.getElementById(id);
+          }
+          this.elements.ocrMethod = document.querySelectorAll('input[name="ocr-method"]');
+          this.elements.transactionType = document.querySelectorAll('input[name="transaction-type"]');
+        },
+
+        bindEvents: function () {
+          var self = this;
+          var elements = this.elements;
+
+          // Settings
+          var toggleSettings = function (open) {
+            elements['settings-overlay'].className = open ? 'open' : '';
+            elements['settings-backdrop'].style.display = open ? 'block' : 'none';
+          };
+          elements['open-settings-btn'].addEventListener('click', function () { toggleSettings(true); });
+          elements['close-settings-btn'].addEventListener('click', function () { toggleSettings(false); });
+          elements['settings-backdrop'].addEventListener('click', function () { toggleSettings(false); });
+
+          // OCR Method Change
+          for (var i = 0; i < elements.ocrMethod.length; i++) {
+            elements.ocrMethod[i].addEventListener('change', function (e) {
+              localStorage.setItem('ocrMethod', e.target.value);
+              self.updateGeminiStatusBadge();
+            });
+          }
+
+          // API Key Change
+          elements['gemini-api-key'].addEventListener('change', function (e) {
+            localStorage.setItem('geminiApiKey', e.target.value.trim());
+          });
+
+          // File Selection
+          elements['file-input'].addEventListener('change', function (e) {
+            self.state.filesToProcess = Array.prototype.slice.call(e.target.files);
+            self.updateUploadButtonText();
+          });
+
+          // Recalculate
+          elements['recalc-btn'].addEventListener('click', function () { self.handleRecalculate(); });
+
+          // Process Action
+          elements['upload-btn'].addEventListener('click', function () { self.handleProcess(); });
+        },
+
+        loadSettings: function () {
+          var savedKey = localStorage.getItem('geminiApiKey');
+          if (savedKey) this.elements['gemini-api-key'].value = savedKey;
+
+          var savedOcr = localStorage.getItem('ocrMethod') || 'standard';
+          for (var i = 0; i < this.elements.ocrMethod.length; i++) {
+            var el = this.elements.ocrMethod[i];
+            if (el.value === savedOcr) el.checked = true;
+          }
+          this.updateGeminiStatusBadge();
+        },
+
+        detectSpreadsheet: function () {
+          var self = this;
+          var savedId = localStorage.getItem('spreadsheetId');
+
+          google.script.run.withSuccessHandler(function (id) {
+            self.state.spreadsheetId = id || savedId || '';
+            if (self.state.spreadsheetId) {
+              localStorage.setItem('spreadsheetId', self.state.spreadsheetId);
+              self.showMainApp();
+              self.fetchSheetData();
+              self.updateEditLink();
+            } else {
+              console.warn('Spreadsheet ID not found.');
+              self.showMainApp();
+            }
+          }).getActiveSpreadsheetId();
+        },
+
+        // --- Logic ---
+        showMainApp: function () {
+          this.elements['main-app'].style.display = 'flex';
+          this.elements['open-settings-btn'].style.display = 'block';
+          this.elements['gemini-status'].style.display = 'inline-block';
+        },
+
+        setLoading: function (loading) {
+          this.state.isLoading = loading;
+          var elements = this.elements;
+          var targets = ['upload-btn', 'file-input', 'recalc-btn', 'gemini-api-key'];
+          for (var i = 0; i < targets.length; i++) {
+            var id = targets[i];
+            if (elements[id]) elements[id].disabled = loading;
+          }
+          for (var j = 0; j < elements.ocrMethod.length; j++) {
+            elements.ocrMethod[j].disabled = loading;
+          }
+          this.updateUploadButtonText();
+        },
+
+        updateUploadButtonText: function () {
+          var btn = this.elements['upload-btn'];
+          if (!btn) return;
+          btn.textContent = this.state.isLoading
+            ? '処理中...'
+            : '読み取り実行 (' + this.state.filesToProcess.length + '件)';
+        },
+
+        updateGeminiStatusBadge: function () {
+          var badge = this.elements['gemini-status'];
+          var isGemini = false;
+          for (var i = 0; i < this.elements.ocrMethod.length; i++) {
+            if (this.elements.ocrMethod[i].checked && this.elements.ocrMethod[i].value === 'gemini') {
+              isGemini = true;
+              break;
+            }
+          }
+          if (!badge) return;
+          badge.textContent = isGemini ? 'Gemini: ON' : 'Gemini: OFF';
+          badge.className = 'status-badge' + (isGemini ? ' gemini-active' : '');
+        },
+
+        updateEditLink: function () {
+          var btn = this.elements['edit-sheet-btn'];
+          if (!btn) return;
+          if (this.state.spreadsheetId) {
+            btn.href = 'https://docs.google.com/spreadsheets/d/' + this.state.spreadsheetId + '/edit';
+            btn.style.display = 'inline-block';
+          } else {
+            btn.style.display = 'none';
+          }
+        },
+
+        addResult: function (message, type, data) {
+          var container = this.elements['results-container'];
+          if (!container) return;
+          container.style.display = 'block';
+
+          var item = document.createElement('div');
+          item.className = 'result-item ' + (type || 'info');
+          item.textContent = message;
+
+          if (data && type === 'success') {
+            var detail = document.createElement('div');
+            detail.className = 'receipt-detail';
+            var price = data.totalPrice != null ? Number(data.totalPrice).toLocaleString() + '円' : '不明';
+            detail.innerHTML = '<strong>抽出内容:</strong> ' + (data.shopName || '不明') + ' / ' + (data.date || '不明') + ' / ' + price;
+            item.appendChild(detail);
+          }
+
+          container.appendChild(item);
+          container.scrollTop = container.scrollHeight;
+        },
+
+        fetchSheetData: function () {
+          var self = this;
+          if (!this.state.spreadsheetId) return;
+          this.addResult('履歴を読み込んでいます...', 'info');
+
+          google.script.run
+            .withSuccessHandler(function (res) {
+              if (res && res.success) {
+                self.renderSheetTable(res.data);
+                self.addResult('履歴を更新しました。', 'success');
+              } else {
+                self.addResult('取得エラー: ' + (res ? res.message : '空の応答'), 'error');
+              }
+            })
+            .withFailureHandler(function (err) {
+              self.addResult('通信エラー: ' + err.message, 'error');
+            })
+            .getSheetData(this.state.spreadsheetId);
+        },
+
+        renderSheetTable: function (data) {
+          var container = this.elements['sheet-content'];
+          if (!container || !data || data.length === 0) {
+            if (container) container.innerHTML = '<p>データがありません。</p>';
+            return;
+          }
+
+          var table = document.createElement('table');
+          var thead = document.createElement('thead');
+          var tbody = document.createElement('tbody');
+
+          // Header
+          var headerRow = document.createElement('tr');
+          for (var k = 0; k < data[0].length; k++) {
+            var th = document.createElement('th');
+            th.textContent = data[0][k];
+            headerRow.appendChild(th);
+          }
+          thead.appendChild(headerRow);
+
+          // Body (Reverse order to show latest first)
+          for (var i = data.length - 1; i > 0; i--) {
+            var row = document.createElement('tr');
+            for (var j = 0; j < data[i].length; j++) {
+              var td = document.createElement('td');
+              td.textContent = data[i][j];
+              row.appendChild(td);
+            }
+            tbody.appendChild(row);
+          }
+
+          table.appendChild(thead);
+          table.appendChild(tbody);
+          container.innerHTML = '';
+          container.appendChild(table);
+        },
+
+        handleRecalculate: function () {
+          var self = this;
+          if (!this.state.spreadsheetId || !confirm('残高を再計算しますか？')) return;
+          this.setLoading(true);
+          this.addResult('再計算中...', 'info');
+
+          google.script.run
+            .withSuccessHandler(function (res) {
+              self.setLoading(false);
+              if (res && res.success) {
+                self.addResult(res.message, 'success');
+                self.fetchSheetData();
+              } else {
+                self.addResult('エラー: ' + res.message, 'error');
+              }
+            })
+            .withFailureHandler(function (err) {
+              self.setLoading(false);
+              self.addResult('エラー: ' + err.message, 'error');
+            })
+            .recalculateBalances(this.state.spreadsheetId);
+        },
+
+        handleProcess: function () {
+          var self = this;
+          var state = this.state;
+          var elements = this.elements;
+          if (state.filesToProcess.length === 0) return alert('ファイルを選択してください。');
+
+          var ocr = 'standard';
+          for (var i = 0; i < elements.ocrMethod.length; i++) {
+            if (elements.ocrMethod[i].checked) ocr = elements.ocrMethod[i].value;
+          }
+          var type = 'expense';
+          for (var j = 0; j < elements.transactionType.length; j++) {
+            if (elements.transactionType[j].checked) type = elements.transactionType[j].value;
+          }
+          var key = elements['gemini-api-key'].value.trim();
+
+          if (ocr === 'gemini' && !key) return alert('APIキーを入力してください。');
+
+          this.setLoading(true);
+          elements['results-container'].innerHTML = '';
+
+          var chain = Promise.resolve();
+          for (var k = 0; k < state.filesToProcess.length; k++) {
+            (function (index) {
+              var file = state.filesToProcess[index];
+              chain = chain.then(function () {
+                self.addResult('開始 (' + (index + 1) + '/' + state.filesToProcess.length + '): ' + file.name);
+                return self.processFile(file, ocr, key, type);
+              }).then(function (result) {
+                if (result.success) {
+                  self.addResult(result.message, 'success', result.data);
+                } else {
+                  self.addResult(result.message, 'error');
+                }
+              }).catch(function (err) {
+                self.addResult('エラー: ' + err.message, 'error');
+              });
+            })(k);
+          }
+
+          chain.then(function () {
+            self.setLoading(false);
+            self.elements['processing-preview'].style.display = 'none';
+            self.fetchSheetData();
+          });
+        },
+
+        processFile: function (file, ocr, key, type) {
+          var self = this;
+          return new Promise(function (resolve) {
+            var reader = new FileReader();
+            reader.onload = function (e) {
+              var preview = self.elements['processing-preview'];
+              preview.innerHTML = '<p>処理中...</p><img src="' + e.target.result + '" style="max-width:100%; border-radius:4px;">';
+              preview.style.display = 'block';
+
+              google.script.run
+                .withSuccessHandler(resolve)
+                .withFailureHandler(function (err) { resolve({ success: false, message: err.message }); })
+                .processReceiptFile(
+                  { fileName: file.name, mimeType: file.type, data: e.target.result },
+                  self.state.spreadsheetId, ocr, key, type
+                );
+            };
+            reader.readAsDataURL(file);
+          });
+        }
+      };
+
+      document.addEventListener('DOMContentLoaded', function () { APP.init(); });
+    })();
+  </script>
+</body>
+
+</html>
